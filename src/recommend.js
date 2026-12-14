@@ -76,19 +76,21 @@ function buildProfile(database, person, now) {
 }
 
 function scoreSeries(database, profile, total) {
-  const feature = database.prepare("SELECT series_id FROM series_features WHERE kind = ? AND name = ?");
-  const genre = database.prepare("SELECT series_id FROM series_genres JOIN genres ON genres.id = genre_id WHERE genres.name = ?");
-  const decade = database.prepare("SELECT id AS series_id FROM series WHERE first_date >= ?1 || '0' AND first_date < ?1 || '9-99'");
+  // Thousands of series per feature: one JSON text each is much faster to read than one row each.
+  const feature = database.prepare("SELECT json_group_array(series_id) AS ids FROM series_features WHERE kind = ? AND name = ?");
+  const genre = database.prepare("SELECT json_group_array(series_id) AS ids FROM series_genres JOIN genres ON genres.id = genre_id WHERE genres.name = ?");
+  const decade = database.prepare("SELECT json_group_array(id) AS ids FROM series WHERE first_date >= ?1 || '0' AND first_date < ?1 || '9-99'");
   const scores = new Map();
   const points = new Map();
   for (const [entry, { kind, name, sum, count }] of profile) {
-    const rows = kind === "genre" ? genre.all(name) : kind === "decade" ? decade.all(name) : feature.all(kind, name);
-    const rarity = Math.log(total / Math.max(1, rows.length)) / Math.log(total);
+    const { ids } = kind === "genre" ? genre.get(name) : kind === "decade" ? decade.get(name) : feature.get(kind, name);
+    const found = JSON.parse(ids);
+    const rarity = Math.log(total / Math.max(1, found.length)) / Math.log(total);
     // "+ 2": one liked series is a hint, several are a taste.
     const value = (sum / (count + 2)) * rarity * KIND_WEIGHT[kind];
     if (value === 0) continue;
     points.set(entry, value);
-    for (const { series_id: id } of rows) scores.set(id, (scores.get(id) ?? 0) + value);
+    for (const id of found) scores.set(id, (scores.get(id) ?? 0) + value);
   }
   return { scores, points };
 }
