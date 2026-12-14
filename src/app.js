@@ -370,6 +370,25 @@ export function createApp({
     return sendShow(response, id);
   }
 
+  // "Not interested": each person for themselves. It only hides the series from suggestions.
+  function changeDismissal(request, response, identity, id) {
+    requireBrowserAction(request);
+    const me = personOf(identity);
+    if (!me) forbid(identity, "dismissal.write", new URL(request.url, "http://localhost").pathname, NOT_LINKED);
+    if (!database.prepare("SELECT 1 FROM series WHERE id = ?").get(id)) throw new HttpError(404, "Series not found.");
+    if (request.method === "PUT") {
+      database.prepare("INSERT OR IGNORE INTO dismissals (series_id, person, created_at) VALUES (?, ?, ?)")
+        .run(id, me, clock().toISOString());
+    } else {
+      database.prepare("DELETE FROM dismissals WHERE series_id = ? AND person = ?").run(id, me);
+    }
+    return sendJson(response, 200, { dismissed: dismissedBy(me).length });
+  }
+
+  const dismissedBy = (person) => database.prepare(`
+    SELECT series_id AS id FROM dismissals WHERE person = ? ORDER BY created_at DESC, series_id
+  `).all(person).map(({ id }) => id);
+
   async function handleApi(request, response, url, identity) {
     const { pathname, searchParams } = url;
     const route = `${request.method} ${pathname}`;
@@ -400,7 +419,7 @@ export function createApp({
         "Choose who it is for.");
       const people = audience === "everyone" ? PEOPLE : [audience];
       const start = performance.now();
-      const results = recommend(database, { people, genre, source });
+      const results = recommend(database, { people, genre, source, now: clock() });
       recommendSeconds = (performance.now() - start) / 1000;
       const series = getSeries(database, results.map(({ id }) => id));
       const basedOn = database.prepare(`
@@ -408,8 +427,13 @@ export function createApp({
       `).get(...people).count;
       return sendJson(response, 200, {
         basedOn,
+        dismissed: personOf(identity) ? dismissedBy(personOf(identity)).length : 0,
         series: series.map((show, index) => ({ ...show, reasons: results[index].reasons }))
       });
+    }
+    if (route === "GET /api/dismissals") {
+      const me = personOf(identity);
+      return sendJson(response, 200, { series: me ? getSeries(database, dismissedBy(me)) : [] });
     }
     if (route === "POST /api/search") {
       // Any series TMDB knows, for those the catalogue does not have yet.
@@ -449,6 +473,10 @@ export function createApp({
     const methods = { follow: ["PUT", "DELETE"], next: ["POST"], review: ["PUT"], together: ["PUT"] };
     if (change && methods[change[2]].includes(request.method)) {
       return changeFollow(request, response, identity, { id: Number(change[1]), part: change[2], pathname });
+    }
+    const dismissal = pathname.match(/^\/api\/series\/(\d{1,10})\/dismissal$/);
+    if (dismissal && ["PUT", "DELETE"].includes(request.method)) {
+      return changeDismissal(request, response, identity, Number(dismissal[1]));
     }
     return sendJson(response, 404, { error: "Not found." });
   }

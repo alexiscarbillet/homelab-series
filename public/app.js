@@ -16,6 +16,7 @@ let loading = 0; // number of the latest request: answers to older ones are igno
 let current = null; // series open in the dialog
 let stars = null;
 let changed = false;
+let showingHidden = false; // in the suggestions: the series I am not interested in
 const state = { list: "all", audience: "everyone", progress: "any" };
 
 async function request(path, { method = "GET", body } = {}) {
@@ -157,6 +158,70 @@ function card(show) {
   return item;
 }
 
+// "Not interested", under a suggestion. The place stays, with a way back.
+function dismissible(show) {
+  const item = card(show);
+  const button = make("button", "dismiss", "Not interested");
+  button.type = "button";
+  button.setAttribute("aria-label", `Not interested in ${show.title}`);
+  button.addEventListener("click", async () => {
+    if (!await dismiss(show.id, true)) return;
+    const gone = make("li", "dismissed");
+    const undo = make("button", "button", "Undo");
+    undo.type = "button";
+    undo.addEventListener("click", async () => {
+      if (await dismiss(show.id, false)) gone.replaceWith(dismissible(show));
+    });
+    gone.append(make("p", "", `${show.title} will not be suggested to you again.`), undo);
+    item.replaceWith(gone);
+    undo.focus();
+  });
+  item.append(button);
+  return item;
+}
+
+async function dismiss(id, hide) {
+  showMessage($("page-error"), "");
+  try {
+    const { dismissed } = await request(`/api/series/${id}/dismissal`, { method: hide ? "PUT" : "DELETE" });
+    drawHidden(dismissed);
+    return true;
+  } catch (error) {
+    showMessage($("page-error"), error.message);
+    return false;
+  }
+}
+
+function drawHidden(count) {
+  $("hidden-series").hidden = view !== "foryou" || (count === 0 && !showingHidden);
+  $("show-hidden").textContent = showingHidden ? "Back to the suggestions"
+    : `${count} series you are not interested in`;
+}
+
+async function showHidden() {
+  const id = ++loading;
+  try {
+    const { series } = await request("/api/dismissals");
+    if (id !== loading) return;
+    showingHidden = true;
+    drawHidden(series.length);
+    $("result-count").textContent = "Not suggested to you.";
+    $("grid").replaceChildren(...series.map((show) => {
+      const item = card(show);
+      const button = make("button", "dismiss", "Suggest it again");
+      button.type = "button";
+      button.setAttribute("aria-label", `Suggest ${show.title} again`);
+      button.addEventListener("click", async () => {
+        if (await dismiss(show.id, false)) item.remove();
+      });
+      item.append(button);
+      return item;
+    }));
+  } catch (error) {
+    if (id === loading) showMessage($("page-error"), error.message);
+  }
+}
+
 function query() {
   const params = new URLSearchParams();
   if ($("genre").value) params.set("genre", $("genre").value);
@@ -190,13 +255,17 @@ function emptyText() {
 async function load({ append = false } = {}) {
   const id = ++loading;
   online = false;
+  showingHidden = false;
   if (!append) page = 1;
   $("more").disabled = true;
   showMessage($("page-error"), "");
   try {
     const data = await request(query());
     if (id !== loading) return;
-    const cards = data.series.map(card);
+    // Only in my own suggestions or ours: what the other person is offered is theirs to refuse.
+    const mine = view === "foryou" && me.person && [me.person, "everyone"].includes(state.audience);
+    const cards = data.series.map(mine ? dismissible : card);
+    drawHidden(data.dismissed ?? 0);
     if (append) $("grid").append(...cards);
     else $("grid").replaceChildren(...cards);
     $("more").hidden = view === "foryou" || data.page >= data.pages;
@@ -244,6 +313,7 @@ function showView() {
     if (link.dataset.view === view) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+  $("page-title").textContent = { list: "My series", discover: "Discover series", foryou: "Series suggestions" }[view];
   $("progress-chips").hidden = view !== "list";
   $("whose-label").hidden = view !== "list";
   $("list-chips").hidden = view !== "discover";
@@ -471,6 +541,7 @@ $("search-form").addEventListener("submit", (event) => {
   if (view === "foryou") location.hash = "discover";
   else load();
 });
+$("show-hidden").addEventListener("click", () => (showingHidden ? load() : showHidden()));
 $("search-online").addEventListener("click", searchOnline);
 $("more").addEventListener("click", () => {
   page += 1;

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createDatabase } from "../src/database.js";
+import { recommend } from "../src/recommend.js";
 import { as, personal, startApp, titles } from "./helpers.js";
 
 const put = (call, id, part, body = {}) => call(`/api/series/${id}/${part}`, { method: "PUT", body });
@@ -220,6 +222,61 @@ test("recommendations follow ratings and progress, and say why", async (t) => {
   assert.equal(both.basedOn, 3);
   assert.equal(both.series.some(({ id }) => [1, 5, 6].includes(id)), false);
   assert.deepEqual(titles({ body: await suggest(alice, "genre=10765&source=crave") }).sort(), ["Signal", "The Long Wormhole"]);
+});
+
+test("not interested: hidden from my suggestions and ours, not from theirs, and it can be undone", async (t) => {
+  const { alice, bob, base } = await startApp(t);
+  const has = async (call, audience) => (await call(`/api/recommendations?for=${audience}`)).body.series.some(({ id }) => id === 7);
+  const dismiss = (call, id, method = "PUT") => call(`/api/series/${id}/dismissal`, { method });
+  assert.deepEqual((await dismiss(alice, 7)).body, { dismissed: 1 });
+  assert.deepEqual((await dismiss(alice, 7)).body, { dismissed: 1 });
+  assert.deepEqual([await has(alice, "user1"), await has(alice, "everyone"), await has(alice, "user2")], [false, false, true]);
+  assert.deepEqual(titles(await alice("/api/dismissals")), ["The Long Wormhole"]);
+  assert.deepEqual(titles(await bob("/api/dismissals")), []);
+  assert.equal((await bob("/api/recommendations")).body.dismissed, 0);
+  // Still in the catalogue, and another person cannot undo it.
+  assert.equal((await alice("/api/series?q=wormhole")).body.total, 1);
+  await dismiss(bob, 7, "DELETE");
+  assert.equal(await has(alice, "user1"), false);
+  assert.deepEqual((await dismiss(alice, 7, "DELETE")).body, { dismissed: 0 });
+  assert.equal(await has(alice, "user1"), true);
+  assert.equal((await dismiss(alice, 12345)).status, 404);
+  assert.equal((await alice("/api/series/7/dismissal", { method: "PUT", action: false })).status, 403);
+  assert.equal((await dismiss(as(base, personal("member", "carol")), 7)).status, 403);
+});
+
+test("recommendations: what was watched recently counts more", async (t) => {
+  const { alice, clock } = await startApp(t);
+  const first = async () => titles(await alice("/api/recommendations")).find((title) => ["Red Orbit", "Night Radio"].includes(title));
+  const love = async (id) => {
+    await follow(alice, id, { status: "finished" });
+    await put(alice, id, "review", { rating: 5 });
+  };
+  const now = clock.now;
+  clock.now = new Date("2018-01-01T12:00:00.000Z");
+  await love(1);
+  clock.now = now;
+  await love(5);
+  assert.equal(await first(), "Night Radio");
+  await remove(alice, 5);
+  await love(1);
+  assert.equal(await first(), "Red Orbit");
+});
+
+test("recommendations: one creator does not fill the list", () => {
+  const database = createDatabase(":memory:");
+  const show = database.prepare(`
+    INSERT INTO series (id, title, original_title, poster, vote_average, vote_count, updated_at) VALUES (?, ?, ?, '/p.jpg', ?, 5000, '2026-12-13')`);
+  const creator = database.prepare("INSERT INTO series_features VALUES (?, 'creator', 0, ?)");
+  for (let id = 1; id <= 10; id += 1) {
+    show.run(id, `Series ${id}`, `Series ${id}`, 9 - id / 10);
+    creator.run(id, id <= 6 ? "Prolific" : `Creator ${id}`);
+  }
+  const ids = recommend(database, { people: ["user1"], limit: 6 }).map(({ id }) => id);
+  database.close();
+  assert.equal(ids[0], 1);
+  assert.equal(ids.length, 6);
+  assert.equal(ids.filter((id) => id <= 6).length < 5, true, String(ids));
 });
 
 test("posters come through the app, only for known series, once", async (t) => {

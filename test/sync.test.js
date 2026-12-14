@@ -85,6 +85,8 @@ test("old series are forgotten unless followed; details are loaded again after 5
   await app.alice("/api/series/1/follow", { method: "PUT", body: { status: "finished" } });
   app.server.database.exec("INSERT INTO series (id, title, original_title, updated_at) VALUES (900, 'Gone', 'Gone', '2026-01-01T00:00:00.000Z')");
   app.server.database.exec("INSERT INTO series (id, title, original_title, updated_at) VALUES (901, 'Gone but followed', 'x', '2026-01-01T00:00:00.000Z')");
+  // A refused suggestion does not keep the series, and does not stop the update.
+  assert.equal((await app.alice("/api/series/900/dismissal", { method: "PUT" })).status, 200);
   await app.alice("/api/series/901/follow", { method: "PUT", body: { status: "watching" } });
   await sync(app);
   const ids = app.server.database.prepare("SELECT id FROM series WHERE id >= 900").all().map(({ id }) => id);

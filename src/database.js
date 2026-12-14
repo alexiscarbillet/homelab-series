@@ -104,6 +104,14 @@ export function createDatabase(dbPath = defaultDatabasePath()) {
       CHECK ((season IS NULL) = (episode IS NULL))
     ) STRICT;
 
+    -- Series a person does not want to be suggested again.
+    CREATE TABLE IF NOT EXISTS dismissals (
+      series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+      person TEXT NOT NULL CHECK (person IN ('user1', 'user2')),
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (series_id, person)
+    ) STRICT;
+
     CREATE TABLE IF NOT EXISTS sync_state (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL

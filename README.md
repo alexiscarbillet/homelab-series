@@ -39,6 +39,12 @@ series counts a little for it and stopping counts against it. A word list in Eng
 name or theme mentioned in the comment counts double. For two people, the less happy one counts as
 much as the average.
 
+Recent series count more: one last touched two years ago counts half as much as one watched today,
+and never less than a third. A creator or main actor already in the list moves the next series with
+the same person down, so that one name does not fill it. **Not interested** hides a series from the
+person's own suggestions and from the ones for both; it changes nothing for the other person, and
+the list at the top of the suggestions brings it back.
+
 ## Series data
 
 Titles, episodes, ratings and posters come from [TMDB](https://www.themoviedb.org), streaming

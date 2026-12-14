@@ -12,6 +12,15 @@ const MIN_VOTES = 30;
 // Without a rating, what somebody does with a series says something too, in stars.
 const STATUS_STARS = { watching: 3.5, finished: 3.7, stopped: 2 };
 
+// Tastes change: what was watched two years ago counts half as much as today, never less than a third.
+const HALF_LIFE_DAYS = 730;
+const OLDEST_WEIGHT = 1 / 3;
+
+// Variety: each suggestion already chosen with the same creator or main cast costs a series this
+// share of the gap between the best suggestion and the last one (the middle one of a short list).
+const SAME_CREATOR = 0.2;
+const SAME_CAST = 0.1;
+
 // Average that a few votes cannot push to the top: (v/(v+m))*R + (m/(v+m))*C.
 export const WEIGHTED_RATING = "((vote_count * vote_average + 200 * 7) / (vote_count + 200))";
 
@@ -31,16 +40,24 @@ const FEATURES = `
 
 const key = (kind, name) => `${kind}:${name}`;
 
-// Feature -> sum of liking of the series that have it, and how many they are.
-function buildProfile(database, person) {
+function recency({ watched_at: watchedAt }, now) {
+  const days = Math.max(0, (now - Date.parse(watchedAt)) / 86400000);
+  return Math.max(OLDEST_WEIGHT, 0.5 ** (days / HALF_LIFE_DAYS));
+}
+
+// Feature -> sum of liking of the series that have it, and how many they are, both weighted by how
+// recent they are: the last time the person changed something, an episode watched for example.
+function buildProfile(database, person, now) {
   const shows = database.prepare(`
-    SELECT series_id, title, status, rating, comment FROM follows JOIN series ON series.id = series_id WHERE person = ?
+    SELECT series_id, title, status, rating, comment, follows.updated_at AS watched_at
+    FROM follows JOIN series ON series.id = series_id WHERE person = ?
   `).all(person);
   const featuresOf = database.prepare(FEATURES);
   const profile = new Map();
   const liked = [];
   for (const show of shows) {
     const points = liking(show);
+    const weight = recency(show, now);
     const parts = clauses(show.comment);
     const own = new Set();
     for (const { kind, name } of featuresOf.all(show.series_id)) {
@@ -48,8 +65,8 @@ function buildProfile(database, person) {
       const named = parts.find((part) => part.score !== 0 && mentions(part, name));
       const value = named ? 2 * named.score : points;
       const entry = profile.get(key(kind, name)) ?? { kind, name, sum: 0, count: 0 };
-      entry.sum += value;
-      entry.count += 1;
+      entry.sum += value * weight;
+      entry.count += weight;
       profile.set(key(kind, name), entry);
       if (value > 0) own.add(key(kind, name));
     }
@@ -91,11 +108,36 @@ function explain(features, { liked, points }) {
   return { liked: best.title, shared };
 }
 
-// Series none of `people` has on their list, best first: [{ id, reasons: [{ person, liked, shared }] }].
-export function recommend(database, { people, genre = null, source = null, limit = 30 }) {
+// The best of `ranked`, in order, without the same creator or actors again and again.
+function varied(database, ranked, limit) {
+  if (ranked.length === 0) return [];
+  const credits = database.prepare(`
+    SELECT kind, name FROM series_features
+    WHERE series_id = ? AND (kind = 'creator' OR (kind = 'cast' AND position < 3))
+  `);
+  const range = ranked[0].score - ranked[Math.min(limit, Math.ceil(ranked.length / 2)) - 1].score;
+  const pool = ranked.slice(0, limit * 4).map((show) => ({ ...show, credits: credits.all(show.id) }));
+  const chosen = [];
+  const times = new Map();
+  const value = (show) => show.credits.reduce((score, { kind, name }) =>
+    score - (times.get(key(kind, name)) ?? 0) * range * (kind === "creator" ? SAME_CREATOR : SAME_CAST), show.score);
+  while (chosen.length < limit && pool.length > 0) {
+    let best = 0;
+    for (let index = 1; index < pool.length; index += 1) {
+      if (value(pool[index]) > value(pool[best])) best = index;
+    }
+    const [show] = pool.splice(best, 1);
+    for (const { kind, name } of show.credits) times.set(key(kind, name), (times.get(key(kind, name)) ?? 0) + 1);
+    chosen.push(show);
+  }
+  return chosen;
+}
+
+// Series none of `people` has on their list or dismissed, best first: [{ id, reasons: [{ person, liked, shared }] }].
+export function recommend(database, { people, genre = null, source = null, limit = 30, now = new Date() }) {
   const total = Math.max(2, database.prepare("SELECT COUNT(*) AS count FROM series").get().count);
   const tastes = people
-    .map((person) => ({ person, ...buildProfile(database, person) }))
+    .map((person) => ({ person, ...buildProfile(database, person, now.getTime()) }))
     .filter(({ followed }) => followed > 0)
     .map((taste) => ({ ...taste, ...scoreSeries(database, taste.profile, total) }));
   const holes = people.map(() => "?").join(", ");
@@ -103,17 +145,18 @@ export function recommend(database, { people, genre = null, source = null, limit
     SELECT id, ${WEIGHTED_RATING} AS quality FROM series
     WHERE vote_count >= ${MIN_VOTES} AND poster IS NOT NULL
       AND id NOT IN (SELECT series_id FROM follows WHERE person IN (${holes}))
+      AND id NOT IN (SELECT series_id FROM dismissals WHERE person IN (${holes}))
       AND (? IS NULL OR id IN (SELECT series_id FROM series_genres WHERE genre_id = ?))
       AND (? IS NULL OR id IN (SELECT series_id FROM availability WHERE source = ?))
-  `).all(...people, genre, genre, source, source);
+  `).all(...people, ...people, genre, genre, source, source);
 
   // For several people, the least happy one counts as much as the average of all.
-  const ranked = candidates.map(({ id, quality }) => {
+  const ranked = varied(database, candidates.map(({ id, quality }) => {
     const scores = tastes.map((taste) => taste.scores.get(id) ?? 0);
     const average = scores.reduce((sum, value) => sum + value, 0) / Math.max(1, scores.length);
     const taste = scores.length ? (average + Math.min(...scores)) / 2 : 0;
     return { id, score: taste + 0.15 * (quality - 7) };
-  }).sort((a, b) => b.score - a.score || a.id - b.id).slice(0, limit);
+  }).sort((a, b) => b.score - a.score || a.id - b.id), limit);
 
   const featuresOf = database.prepare(FEATURES);
   return ranked.map(({ id }) => {
