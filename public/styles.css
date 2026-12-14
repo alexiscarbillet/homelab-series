@@ -1,14 +1,14 @@
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
   font-family: "Segoe UI", "Helvetica Neue", sans-serif;
-  color: #eaf3f3;
-  background: #101a1d;
-  --raised: #1a282c;
-  --line: #38494e;
-  --muted: #a3b5b8;
-  --accent: #6fd6c0;
-  --on-accent: #06261f;
-  --error: #ff9b94;
+  color: light-dark(#202626, #eaf3f3);
+  background: light-dark(#f1f6f8, #101a1d);
+  --raised: light-dark(#fff, #1a282c);
+  --line: light-dark(#bed2d8, #38494e);
+  --muted: light-dark(#4d5d5f, #a3b5b8);
+  --accent: light-dark(#077463, #6fd6c0);
+  --on-accent: light-dark(#fff, #06261f);
+  --error: light-dark(#9c4340, #ff9b94);
 }
 
 * { box-sizing: border-box; }
@@ -63,7 +63,7 @@ a { color: var(--accent); }
 
 .tabs a[aria-current] {
   border-color: var(--accent);
-  color: #eaf3f3;
+  color: light-dark(#202626, #eaf3f3);
 }
 
 .search { flex: 1 1 220px; max-width: 360px; margin-left: auto; }
@@ -176,7 +176,7 @@ label span { color: var(--muted); font-size: 13px; }
 }
 
 .card-title { font-size: 16px; font-weight: 600; line-height: 1.25; }
-.card-sources { color: #c6d9db; }
+.card-sources { color: light-dark(#2e3e40, #c6d9db); }
 .marks { display: grid; gap: 1px; }
 .stars-text { color: var(--accent); }
 .new-episodes { color: var(--accent); font-weight: 600; }
@@ -215,7 +215,7 @@ label span { color: var(--muted); font-size: 13px; }
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #142024;
+  background: light-dark(#fff, #142024);
   color: inherit;
 }
 
@@ -288,3 +288,18 @@ dd { margin: 0; }
   .show-body { grid-template-columns: 1fr; gap: 14px; padding: 18px; }
   .show-poster { width: 130px; }
 }
+
+/* Link back to the homepage, the same in every app. */
+.brand-group { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.home-link {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin-left: -10px;
+  border-radius: 10px;
+  color: inherit;
+  opacity: .7;
+}
+.home-link:hover, .home-link:focus-visible { opacity: 1; background: rgb(128 128 128 / 18%); }
