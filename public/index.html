@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101a1d">
+    <title>Series | Homelab</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="#list">series</a>
+      <nav class="tabs" aria-label="Views">
+        <a href="#list" data-view="list">My list</a>
+        <a href="#discover" data-view="discover">Discover</a>
+        <a href="#foryou" data-view="foryou">Suggestions</a>
+      </nav>
+      <form class="search" id="search-form" role="search">
+        <label class="sr-only" for="search">Search a title, creator or actor</label>
+        <input id="search" type="search" maxlength="100" placeholder="Title, creator, actor" autocomplete="off">
+      </form>
+      <button class="chip" id="edit-name" type="button" title="Change your name" hidden></button>
+    </header>
+
+    <main>
+      <p class="notice" id="notice" role="status" hidden></p>
+      <p class="page-error" id="page-error" role="alert" hidden></p>
+
+      <div class="filters" id="filters">
+        <div class="chips" id="progress-chips" role="group" aria-label="Progress"></div>
+        <div class="chips" id="list-chips" role="group" aria-label="Kind of series"></div>
+        <div class="chips" id="audience-chips" role="group" aria-label="Who it is for"></div>
+        <div class="selects">
+          <label id="whose-label"><span>Whose list</span><select id="whose"></select></label>
+          <label><span>Category</span><select id="genre"></select></label>
+          <label><span>Where</span><select id="source"></select></label>
+          <label id="followed-label"><span>On a list</span><select id="followed"></select></label>
+          <label id="sort-label"><span>Order</span>
+            <select id="sort">
+              <option value="popular">Most popular</option>
+              <option value="rating">Best rated</option>
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="title">Title</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <p class="result-count" id="result-count" role="status" aria-live="polite"></p>
+      <ul class="grid" id="grid"></ul>
+      <div class="after-grid">
+        <button class="button" id="more" type="button" hidden>Show more</button>
+        <button class="button" id="search-online" type="button" hidden></button>
+      </div>
+    </main>
+
+    <footer class="credits">
+      <p><span id="catalog-status"></span> <button class="link-button" id="sync" type="button" hidden>Update now</button></p>
+      <p class="credits-sources">
+        <a href="https://www.themoviedb.org" rel="noreferrer" target="_blank"><img src="/tmdb.svg" alt="TMDB" width="92" height="12"></a>
+        <span>This product uses the TMDB API but is not endorsed or certified by TMDB.
+          Streaming availability in Canada by <a href="https://www.justwatch.com/ca" rel="noreferrer" target="_blank">JustWatch</a>.</span>
+      </p>
+    </footer>
+
+    <dialog class="names" id="names" aria-labelledby="names-heading">
+      <form id="names-form" autocomplete="off">
+        <h2 id="names-heading">Your name</h2>
+        <label><span class="sr-only">Name</span><input id="name" maxlength="40" required></label>
+        <p class="page-error" id="name-error" role="alert" hidden></p>
+        <div class="review-actions">
+          <button class="button button-primary" type="submit">Save</button>
+          <button class="button" id="names-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="show" id="show" aria-labelledby="show-title">
+      <button class="close" id="show-close" type="button" aria-label="Close">×</button>
+      <div class="show-body">
+        <div class="show-poster" id="show-poster"></div>
+        <div class="show-info">
+          <h2 id="show-title"></h2>
+          <p class="muted" id="show-facts"></p>
+          <p id="show-sources" class="sources"></p>
+          <p id="show-air"></p>
+          <p id="show-overview"></p>
+          <dl id="show-people"></dl>
+          <p><a id="show-link" rel="noreferrer" target="_blank">See it on TMDB</a></p>
+          <p class="page-error" id="show-error" role="alert" hidden></p>
+
+          <section id="mine" aria-labelledby="mine-heading">
+            <h3 id="mine-heading">Where you are</h3>
+            <div class="chips" id="status-chips" role="group" aria-label="Your progress"></div>
+            <div id="progress">
+              <button class="button button-primary" id="next" type="button"></button>
+              <div class="place">
+                <label><span>Last watched: season</span><select id="season"></select></label>
+                <label><span>Episode</span><select id="episode"></select></label>
+              </div>
+            </div>
+            <p class="muted" id="place-text" role="status"></p>
+            <p id="together"><span id="together-text"></span> <button class="button" id="together-button" type="button"></button></p>
+          </section>
+
+          <div id="other"></div>
+
+          <form id="review" aria-labelledby="review-heading">
+            <h3 id="review-heading">Your rating</h3>
+            <div class="stars" id="stars" role="group" aria-label="Stars, from 1 to 5"></div>
+            <label><span>Comment</span>
+              <textarea id="comment" rows="3" maxlength="2000" placeholder="What you liked or not. Names of actors, creators or themes count in your suggestions."></textarea>
+            </label>
+            <div class="review-actions">
+              <button class="button button-primary" type="submit">Save</button>
+              <span class="muted" id="review-status" role="status"></span>
+            </div>
+          </form>
+        </div>
+      </div>
+    </dialog>
+  </body>
+</html>
