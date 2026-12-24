@@ -16,11 +16,13 @@ const SERIES = [
   [9, "Obscure Thing", "2020-01-01", [18], "lee", ["bookshop"], 12, 9.9, [8], "Ended", [1], [1, 1]],
   // Episodes numbered from the very first one: season 2 is 6 to 10, and 8 has aired.
   [10, "Endless Voyage", "2000-01-01", [16], "lee", ["pirate"], 50, 7.5, [0], "Returning Series", [5, 5], [2, 8], [2, 9, "2026-12-20"]],
-  [11, "Daily Talk", "2010-01-01", [10767], "lee", ["talk"], 500, 7.5, [0, 8], "Returning Series", [200], [1, 200]]
+  [11, "Daily Talk", "2010-01-01", [10767], "lee", ["talk"], 500, 7.5, [0, 8], "Returning Series", [200], [1, 200]],
+  [12, "Castle of Liars", "2023-10-02", [10764], "hart", ["competition"], 2, 6.5, [230], "Returning Series", [10], [1, 10]]
 ];
 export const GENRES = [
   { id: 10765, name: "Sci-Fi & Fantasy" }, { id: 18, name: "Drama" }, { id: 35, name: "Comedy" },
-  { id: 80, name: "Crime" }, { id: 16, name: "Animation" }, { id: 10767, name: "Talk" }
+  { id: 80, name: "Crime" }, { id: 16, name: "Animation" }, { id: 10764, name: "Reality" },
+  { id: 10767, name: "Talk" }
 ];
 // Only TMDB's own search knows this one.
 const HIDDEN = [50, "Unknown Gem", "2001-03-04", [18], "lee", ["chess"], 20, 7, [], "Planned", [], null];
@@ -67,6 +69,7 @@ export function createFakeTmdb() {
       if (params.has("air_date.gte")) return results(SERIES.filter((show) => show[8].includes(0)));
       const providers = params.get("with_watch_providers")?.split("|").map(Number);
       return results(SERIES.filter((show) => (!providers || show[8].some((id) => providers.includes(id))) &&
+        (!params.has("with_genres") || show[3].includes(Number(params.get("with_genres")))) &&
         (!params.has("vote_count.gte") || show[6] >= Number(params.get("vote_count.gte")))));
     }
     const show = [...SERIES, HIDDEN].find(([id]) => path === `/tv/${id}`);

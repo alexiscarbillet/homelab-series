@@ -16,7 +16,7 @@ const value = (metrics, name) => Number(metrics.match(new RegExp(`^homelab_serie
 test("the first update fills the catalogue; the token goes in a header, not in the URL", async (t) => {
   const { server, fake } = await startApp(t);
   const metrics = server.metrics();
-  assert.equal(value(metrics, "catalog_series"), 10);
+  assert.equal(value(metrics, "catalog_series"), 11);
   assert.equal(value(metrics, 'available_series{source="netflix"}'), 4);
   assert.equal(value(metrics, "details_pending"), 0);
   assert.equal(value(metrics, "sync_last_success_timestamp_seconds"), Date.parse(NOW) / 1000);
@@ -36,13 +36,23 @@ test("a source that fails keeps its list, and the update counts as failed", asyn
   app.fake.broken = (url) => url.searchParams.get("with_watch_providers") === "230" ? new Response("", { status: 500 }) : undefined;
   await sync(app);
   const metrics = app.server.metrics();
-  assert.equal(value(metrics, 'available_series{source="crave"}'), 2);
+  assert.equal(value(metrics, 'available_series{source="crave"}'), 3);
   assert.equal(value(metrics, "sync_failed"), 1);
   assert.equal(value(metrics, "sync_last_success_timestamp_seconds"), Date.parse(NOW) / 1000);
   app.fake.broken = () => undefined;
   await sync(app);
   assert.equal(value(app.server.metrics(), "sync_failed"), 0);
   assert.equal(value(app.server.metrics(), "sync_last_success_timestamp_seconds"), later(2) / 1000);
+});
+
+test("reality shows with few votes are listed on their service", async (t) => {
+  const { server, alice, fake } = await startApp(t);
+  const crave = (await alice("/api/series?source=crave&genre=10764")).body.series;
+  assert.deepEqual(crave.map(({ title }) => title), ["Castle of Liars"]);
+  assert.equal(value(server.metrics(), 'available_series{source="crave"}'), 3);
+  const [reality] = fake.calls.filter(({ url }) => url.searchParams.get("with_watch_providers") === "230" && url.searchParams.has("with_genres"));
+  assert.equal(reality.url.searchParams.get("with_genres"), "10764");
+  assert.equal(reality.url.searchParams.has("vote_count.gte"), false);
 });
 
 test("an empty list does not erase the previous one", async (t) => {
