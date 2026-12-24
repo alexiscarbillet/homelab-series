@@ -20,6 +20,8 @@ export const CLASSIC_YEARS = 20;
 export const NEW_DAYS = 180;
 // News and talk shows: thousands of episodes nobody follows one by one.
 const SKIPPED_GENRES = new Set([10763, 10767]);
+// Few people rate reality shows on TMDB, above all the Canadian versions: they need their own lists.
+const REALITY = 10764;
 
 // `names` as TMDB lists them for Canada (they change: "with Ads" plans); `ids` if none matches.
 export const SOURCES = [
@@ -153,13 +155,16 @@ export function createSync({ database, tmdb, clock = () => new Date(), maxPages 
     }
     const found = providers.filter(({ provider_name: name }) => source.names.includes(String(name).toLowerCase()))
       .map(({ provider_id: id }) => id);
-    return discover({
+    const available = {
       watch_region: REGION,
       with_watch_providers: (found.length ? found : source.ids).join("|"),
       with_watch_monetization_types: "flatrate|ads",
-      sort_by: "popularity.desc",
-      "vote_count.gte": 10
-    }, maxPages);
+      sort_by: "popularity.desc"
+    };
+    const rated = await discover({ ...available, "vote_count.gte": 10 }, maxPages);
+    // An empty main list is a TMDB problem: the reality shows alone must not replace the previous one.
+    if (rated.length === 0) return rated;
+    return [...rated, ...await discover({ ...available, with_genres: REALITY }, maxPages)];
   }
 
   async function syncLists() {
@@ -204,7 +209,8 @@ export function createSync({ database, tmdb, clock = () => new Date(), maxPages 
     const extra = [
       ["new", { "first_air_date.gte": daysBefore(now, NEW_DAYS), "first_air_date.lte": day(now), sort_by: "popularity.desc", "vote_count.gte": 5 }, 15],
       ["classics", { "first_air_date.lte": classicLimit(now), sort_by: "vote_average.desc", "vote_count.gte": 200 }, 25],
-      ["well-known", { sort_by: "vote_count.desc" }, Math.min(150, maxPages)]
+      ["well-known", { sort_by: "vote_count.desc" }, Math.min(150, maxPages)],
+      ["reality", { with_genres: REALITY, sort_by: "vote_count.desc", "vote_count.gte": 5 }, Math.min(50, maxPages)]
     ];
     for (const [name, params, pages] of extra) {
       await attempt(name, async () => {

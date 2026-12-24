@@ -13,7 +13,7 @@ const places = ({ body }) => body.show.follows.map(({ person, status, season, ep
 test("discover: airing, new, classics, services, categories and search", async (t) => {
   const { alice } = await startApp(t);
   const list = async (query) => titles(await alice(`/api/series?${query}`));
-  assert.equal((await alice("/api/series")).body.total, 10); // without the talk show
+  assert.equal((await alice("/api/series")).body.total, 11); // without the talk show
   assert.deepEqual(await list("list=airing&sort=title"), ["Brand New Comedy", "Endless Voyage"]);
   assert.deepEqual(await list("list=new"), ["Brand New Comedy"]);
   assert.deepEqual(await list("list=classics"), ["Far Station"]);
@@ -101,7 +101,7 @@ test("each person has their own progress, and the lists filter by it", async (t)
   assert.deepEqual(await list("followed=by:user2&progress=watching"), ["Far Station"]);
   assert.deepEqual(await list("followed=everyone&progress=finished"), []);
   assert.equal((await list("followed=not:user1")).includes("Signal"), true);
-  assert.equal((await list("followed=nobody")).length, 8);
+  assert.equal((await list("followed=nobody")).length, 9);
   // New episodes come first, then the latest change.
   assert.deepEqual(titles(await alice("/api/series?followed=someone&sort=followed")), ["Far Station", "Signal"]);
 

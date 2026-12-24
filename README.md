@@ -55,7 +55,8 @@ use of the data for machine learning.
 
 The app updates the lists once a day (`src/sync.js`), and the episodes of every series on a list.
 The details of the others load little by little, and again after 5 months. News and talk shows are
-left out of the lists; the search finds them. Specials (season 0) are not counted.
+left out of the lists; the search finds them. Reality shows get few votes on TMDB, so those on the
+four services are listed whatever their number of votes. Specials (season 0) are not counted.
 
 ## Run it
 
